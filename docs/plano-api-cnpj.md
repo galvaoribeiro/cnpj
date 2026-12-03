@@ -1,12 +1,13 @@
 # Plano: API de consulta de CNPJ (cobertura nacional)
 
-> **Versão 3.** Principais mudanças em relação à versão 2:
-> - IE: o web service de Consulta Cadastro da NF-e, com certificado digital, passa a ser a fonte principal. O portal do CCC (login gov.br) sai da automação. O SINTEGRA fica para as UFs sem o web service.
-> - O teste de stress dá lugar a uma coleta interna contínua, com ritmo que começa baixo e lista de prioridades.
-> - Fila com prioridade: cada fonte tem um orçamento de ritmo; o tempo real passa na frente e a coleta usa o que sobra.
-> - Levantamento de dados abertos estaduais e pedidos via Lei de Acesso à Informação (LAI), UF por UF.
-> - Proxy não serve para multiplicar a coleta; o IP descartável só vale para fontes com captcha.
-> - Notas sobre subir de KVM 2 para KVM 4 e configuração inicial do PostgreSQL.
+> **Versão 4.** Principais mudanças em relação à versão 3:
+> - Mapa do web service de Consulta Cadastro por UF (a confirmar na Fase 0): 5 UFs pela SVRS, 10 com servidor próprio e 12 sem o serviço.
+> - Regra de roteamento: a consulta vai para o web service da UF do contribuinte consultado.
+> - Estratégia para as 12 UFs sem web service (incluindo PA, RO, RR, AP e TO, na Região Norte, e o RJ): dados abertos e LAI primeiro, SINTEGRA depois.
+> - Pedidos via LAI saem no início da Fase 0, por causa do prazo de resposta.
+> - Primeiro teste da Fase 0: uma consulta por UF com o certificado, para fechar o mapa.
+>
+> Versão 3: web service com certificado como fonte principal de IE; coleta interna contínua no lugar do teste de stress; fila com prioridade; levantamento de dados abertos e LAI por UF; proxy não serve para multiplicar a coleta; notas sobre KVM 4 e PostgreSQL.
 
 ## 1. Objetivo
 Criar um SaaS de consulta de CNPJ, no modelo da ReceitaWS em versão enxuta, aberto a qualquer público que precise desses dados (empresas, ERPs e software houses, contadores, e-commerces, fintechs, times de crédito e cadastro, desenvolvedores), com cobertura de todo o Brasil e diferencial em:
@@ -16,6 +17,8 @@ Criar um SaaS de consulta de CNPJ, no modelo da ReceitaWS em versão enxuta, abe
 
 **Posicionamento:** o diferencial de IE vale contra a CNPJ.ws, mas a CNPJá já oferece IE pelo CCC. Confirmar quais UFs ela cobre; se cobrir as 27, o diferencial passa a ser preço, qualidade na Região Norte (web service + SINTEGRA + coleta interna), SUFRAMA e o pacote com o Pesquisa GTIN.
 
+**Risco do diferencial na Região Norte:** só AC e AM devem ter o web service de Consulta Cadastro. Em PA, RO, RR, AP e TO a IE depende de dados abertos ou LAI e do SINTEGRA, que tem captcha e ritmo baixo (ver item 2).
+
 Reaproveitar a estrutura do Pesquisa GTIN (repositório `galvaoribeiro/gtin`): login, organizações, cobrança pelo Stripe, controle de cota e API REST (ver ajustes necessários no item 4). Cobrança e nota fiscal de serviço (NFS-e) emitidas pela RM.
 
 ## 2. Fontes de dados
@@ -24,9 +27,9 @@ Reaproveitar a estrutura do Pesquisa GTIN (repositório `galvaoribeiro/gtin`): l
 | Cadastro CNPJ (razão social, endereço, CNAEs, situação, QSA, porte, capital) | Dados Abertos do CNPJ (Receita Federal, dados.gov.br, licença CC-BY) | Importação mensal (CSV latin-1, separador `;`, ~6,9 GB compactado) |
 | Simples/MEI (mensal) | Arquivo `Simples` dos Dados Abertos | Importação mensal |
 | Regime tributário (lucro real/presumido) | Arquivo de regimes/ECF da RFB | Importação anual (fase 2) |
-| Inscrição Estadual (principal) | Web service de Consulta Cadastro da NF-e (`NfeConsultaCadastro4`), com certificado digital, nas UFs que oferecem o serviço | Consulta na hora + coleta interna + cache |
-| Inscrição Estadual (reserva) | SINTEGRA de cada UF, só nas UFs sem o web service ou quando ele falhar | Consulta na hora + cache |
-| Inscrição Estadual (em lote) | Dados abertos estaduais de contribuintes ou pedido via LAI, onde houver | Importação quando disponível |
+| Inscrição Estadual (principal) | Web service de Consulta Cadastro da NF-e (`NfeConsultaCadastro4`), com certificado digital, nas 15 UFs que oferecem o serviço (ver mapa abaixo) | Consulta na hora + coleta interna + cache |
+| Inscrição Estadual (em lote) | Dados abertos estaduais de contribuintes ou pedido via LAI, onde houver (prioridade nas 12 UFs sem web service) | Importação quando disponível |
+| Inscrição Estadual (demais casos) | SINTEGRA de cada UF, nas 12 UFs sem web service e como reserva quando o web service falhar | Consulta na hora + coleta interna + cache |
 | Simples do dia, SIMEI, IBS/CBS | Consulta de Optantes do Simples Nacional | Consulta na hora + cache |
 | SUFRAMA | Consulta pública da SUFRAMA | Consulta na hora + cache |
 
@@ -40,8 +43,43 @@ Observações:
   - Quem consulta é identificado pelo CNPJ do certificado usado na conexão, não pelo IP. Um bloqueio atinge o CNPJ do certificado, e IP descartável ou proxy não mudam nada.
   - Usar um certificado dedicado ao produto, não o certificado principal da RM.
   - Boas práticas para evitar "consumo indevido" (rejeição 656): não repetir a mesma consulta em sequência, respeitar os códigos de erro e esperar antes de tentar de novo, usar o cache.
-  - Nem todas as UFs oferecem o serviço. Cada UF tem seu endpoint (próprio ou da SVRS), e é uma chamada por UF. Mapear na Fase 0.
-- **Cobertura:** lacunas e atraso variam por UF. Medir na Fase 0 comparando web service × SINTEGRA (prioridade: Região Norte).
+  - **Roteamento:** a consulta vai para o web service da UF do contribuinte consultado (a informada na tag `<UF>`), e não da UF da sua empresa. É uma chamada por UF.
+  - Nem todas as UFs oferecem o serviço (ver mapa abaixo).
+- **Cobertura:** lacunas e atraso variam por UF. Medir na Fase 0 comparando web service × SINTEGRA nas UFs que têm os dois.
+
+### Mapa do web service por UF (a confirmar na Fase 0)
+Levantado por pesquisa (Portal Nacional da NF-e, portais estaduais e fórum do Projeto ACBr), sem teste real. Alguns trechos são antigos; o mapa só fecha com uma consulta por UF usando o certificado.
+
+| Situação | UFs | Endereço de produção (a confirmar) |
+|---|---|---|
+| Web service pela SVRS (5) | AC, ES, PB, RN, SC | `https://cad.svrs.rs.gov.br/ws/cadconsultacadastro/cadconsultacadastro4.asmx` |
+| Web service próprio (10) | AM, BA, GO, MG, MS, MT, PE, PR, RS, SP | ver lista abaixo |
+| Sem web service (12) | AL, AP, CE, DF, MA, PA, PI, RJ, RO, RR, SE, TO | — |
+
+Endereços próprios encontrados:
+- AM: `https://nfe.sefaz.am.gov.br/services2/services/CadConsultaCadastro4` (uma lista mais antiga mostra a versão 2)
+- BA: `https://nfe.sefaz.ba.gov.br/webservices/CadConsultaCadastro4/CadConsultaCadastro4.asmx`
+- GO: `https://nfe.sefaz.go.gov.br/nfe/services/CadConsultaCadastro4`
+- MG: `https://nfe.fazenda.mg.gov.br/nfe2/services/CadConsultaCadastro4`
+- MS: `https://nfe.sefaz.ms.gov.br/ws/CadConsultaCadastro4`
+- MT: `https://nfe.sefaz.mt.gov.br/nfews/v2/services/CadConsultaCadastro4`
+- PE: `https://nfe.sefaz.pe.gov.br/nfe-service/services/CadConsultaCadastro4`
+- PR: `https://nfe.sefa.pr.gov.br/nfe/CadConsultaCadastro4`
+- RS: mesmo host da SVRS (`cad.svrs.rs.gov.br`), que é operada pelo RS; houve mudança de endereço em 2025.
+- SP: `https://nfe.fazenda.sp.gov.br/ws/cadconsultacadastro4.asmx`
+
+Observações:
+- O MA usa a SVAN (não a SVRS) e aparece sem o serviço de cadastro.
+- CE e PA não estão na lista da SVRS, e não foi encontrado endereço próprio para eles.
+- Guardar os endereços em configuração, não no código, porque mudam.
+
+**Estratégia para as 12 UFs sem web service:**
+- Impacto: na Região Norte só AC e AM têm o serviço; PA, RO, RR, AP e TO ficam sem. O RJ, uma economia grande, também.
+- Fontes, em ordem de preferência:
+  1. dados abertos estaduais ou pedido via LAI (lote);
+  2. SINTEGRA da UF (captcha, ritmo baixo), na consulta na hora e na coleta interna;
+  3. portal do CCC só para conferência manual.
+- A consulta na hora nessas UFs é mais lenta e mais cara (captcha). Considerar isso no preço e na regra de débito de `ufs=TODAS`.
 
 ## 3. Modelo de produto
 - **Duas camadas de consulta:**
@@ -52,7 +90,7 @@ Observações:
   - Com `days` (ou `maxAge`), se o dado guardado for mais velho que o pedido, consulta a fonte na hora. Sugestão para a documentação: `days=7`.
   - `days` vale só para os blocos de fontes (IE, Simples, SUFRAMA). O cadastro vem sempre da base mensal, com `atualizado_em` igual à data de referência da base.
 - **Débito da cota de tempo real:** só quando a consulta foi de fato à fonte e deu certo. Não depende do código HTTP. Leitura do cache, falha da fonte ou resposta parcial não debitam.
-- **`ufs=TODAS`:** pode significar até 27 chamadas ao web service. Definir na Fase 0 se o débito é por UF consultada na fonte ou por chamada.
+- **`ufs=TODAS`:** pode significar até 15 chamadas ao web service e 12 consultas ao SINTEGRA (mais lentas e com captcha). Definir na Fase 0 se o débito é por UF consultada na fonte ou por chamada, e se as UFs com SINTEGRA custam mais.
 - **Tempo máximo de espera:** fontes com captcha podem levar de 10 a 60 s; o web service deve ser mais rápido (medir). A API espera até um limite (ex.: 20 s, ajustar na Fase 0); passado isso, responde com o dado guardado marcado como parcial e continua a coleta em segundo plano, para a próxima chamada já encontrar o dado novo.
 - **Fallback:** se a fonte falhar ou demorar, devolver o último dado guardado com a data da leitura, `parcial: true` e um aviso, sem debitar a cota de tempo real.
 - **Todo bloco da resposta traz `atualizado_em`.** Como a IE muda pouco, um dado com alguns meses ainda tem valor, desde que a data esteja visível.
@@ -103,11 +141,13 @@ Observações:
   - Roda sem parar, dentro do orçamento de cada fonte. Começa na Fase 0 e substitui o teste de stress: o ritmo começa baixo e sobe aos poucos.
   - Ordem de prioridade:
     1. estabelecimentos ativos com CNAE de comércio, indústria e transporte (os que costumam ter IE);
-    2. Região Norte e área da SUFRAMA;
+    2. Região Norte e área da SUFRAMA (AC e AM pelo web service; PA, RO, RR, AP e TO pelo SINTEGRA, enquanto não chegarem dados por LAI);
     3. depois do lançamento, CNPJs mais consultados pelos clientes e de clientes potenciais.
-  - Escala: a 2 consultas por minuto, uma fonte com captcha rende cerca de 2.900 por dia (~1 milhão por ano). O web service pode permitir bem mais; medir na Fase 0. O universo real com IE é bem menor que os mais de 20 milhões de estabelecimentos ativos (MEIs de serviço, por exemplo, não têm IE).
+  - Escala: a 2 consultas por minuto, uma fonte com captcha rende cerca de 2.900 por dia (~1 milhão por ano). O web service pode permitir bem mais; medir na Fase 0. Nas 12 UFs sem web service, a cobertura pela coleta será lenta, por isso o lote via dados abertos ou LAI é o caminho principal nelas. O universo real com IE é bem menor que os mais de 20 milhões de estabelecimentos ativos (MEIs de serviço, por exemplo, não têm IE).
   - O cache também cresce com as consultas dos clientes, que se concentram em empresas que emitem nota.
-- **Levantamento em lote por UF:** algumas UFs publicam o cadastro de contribuintes como dados abertos. Para as outras, pedir via LAI, já que IE e situação cadastral são públicas. Começar pela Região Norte. Uma resposta positiva pode valer mais que meses de coleta.
+- **Levantamento em lote por UF:** algumas UFs publicam o cadastro de contribuintes como dados abertos. Para as outras, pedir via LAI, já que IE e situação cadastral são públicas. Uma resposta positiva pode valer mais que meses de coleta.
+  - Ordem: primeiro PA, RO, RR, AP e TO (Norte sem web service); depois RJ e as demais UFs sem web service (AL, CE, DF, MA, PI, SE); por último as UFs com web service.
+  - Enviar os pedidos no início da Fase 0: a LAI dá ao órgão 20 dias para responder, prorrogáveis por mais 10.
 - **Ajustes ao reaproveitar o Pesquisa GTIN:**
   - A tecnologia serve: FastAPI, SQLAlchemy, Postgres, Redis e Stripe.
   - **Cota:** no GTIN é um contador único por organização e mês que conta qualquer resposta 2xx como sucesso (`app/core/usage.py`, tabela `organization_usage_monthly`). No CNPJ: dois contadores (`cache` e `tempo_real`), com débito pela regra do item 3, não pelo código HTTP.
@@ -149,8 +189,9 @@ Observações:
 - **Primeiro, o web service de Consulta Cadastro:**
   - confirmar no portal da SVRS as regras atuais de acesso (certificado digital, "sem restrição de uso");
   - contratar o certificado dedicado ao produto;
-  - mapear UF a UF se o serviço existe, qual endpoint atende (próprio ou SVRS) e se responde com esse certificado.
-- Subir na KVM 2 um Postgres com uma amostra da base da Receita e a API com os coletores do web service, do SINTEGRA (só nas UFs sem o web service; Região Norte primeiro), do Simples e da SUFRAMA.
+  - fechar o mapa do item 2: enviar uma consulta por UF (27 no total) com esse certificado, cada uma para o endereço indicado no mapa, e registrar a resposta. A UF que não oferece o serviço responde com erro.
+- **Enviar os pedidos via LAI** (ordem do item 4) logo no início, por causa do prazo de resposta.
+- Subir na KVM 2 um Postgres com uma amostra da base da Receita e a API com os coletores do web service, do SINTEGRA (nas 12 UFs sem web service; PA, RO, RR, AP e TO primeiro), do Simples e da SUFRAMA.
 - Carregar uma UF inteira para medir o tamanho real do banco e o pico de disco da importação, e extrapolar para a base completa.
 - **Iniciar a coleta interna contínua** no lugar do teste de stress:
   - começar bem devagar (ex.: 1 consulta a cada 30 a 60 s por fonte) e subir aos poucos;
@@ -165,7 +206,7 @@ Observações:
   - tempo médio e p95 de cada consulta (para definir o tempo máximo de espera);
   - por UF, % de CNPJs com IE encontrada no web service × no SINTEGRA;
   - taxa de "não encontrado" por grupo de CNAE (tamanho real do universo com IE).
-- **Levantar UF por UF** dados abertos de contribuintes e enviar pedidos via LAI, começando pela Região Norte.
+- **Levantar UF por UF** dados abertos de contribuintes e acompanhar as respostas aos pedidos via LAI.
 - Conferir a cobertura de IE da CNPJá (quais UFs).
 - Saída: ritmo sustentável por fonte, orçamento de tempo real × coleta, custo por consulta na hora, universo real com IE e plano de coleta, regra de débito de `ufs=TODAS`, tempo máximo de espera, decisão KVM 2 × KVM 4, para definir preço e cotas.
 
@@ -206,6 +247,10 @@ Observações:
 - CCC (consulta pública): https://dfe-portal.svrs.rs.gov.br/nfe/ccc
 - Aviso da SVRS sobre acesso por certificado digital e gov.br: https://dfe-portal.svrs.rs.gov.br/NFE/Avisos/130
 - SEFAZ-ES, web service de Consulta Cadastro (identificação pelo CNPJ do certificado): https://sefaz.es.gov.br/ws-consulta-cadastro
+- Serviços da NF-e na SVRS: https://dfe-portal.svrs.rs.gov.br/Nfe/Servicos
+- SEFAZ-SP, endereços dos web services: https://portal.fazenda.sp.gov.br/servicos/nfe/Paginas/URL-WEBSERVICES.aspx
+- SPED MG, web services: https://portalsped.fazenda.mg.gov.br/spedmg/nfe/webservices/
+- SEFAZ-AM, endereços dos web services (PDF): https://sistemas.sefaz.am.gov.br/nfeweb/portal/pdf/Enderecos_Web_Services_SEFAZ_AM.pdf
 - Web services e Manual de Orientação do Contribuinte da NF-e: https://www.nfe.fazenda.gov.br/portal/webServices.aspx
 - SINTEGRA (links para a consulta de cada UF): http://www.sintegra.gov.br
 - Lei de Acesso à Informação: Lei nº 12.527/2011
@@ -219,6 +264,7 @@ Observações:
 |---|---|---|
 | Contas com o GTIN | Antes da Fase 1 | Compartilhar login, organização e cliente Stripe (facilita o pacote) × copiar o código (duas bases de login e cobrança para manter) |
 | Certificado do web service | Início da Fase 0 | Certificado dedicado ao produto × certificado principal da RM (não recomendado) |
+| IE nas UFs sem web service e sem resposta da LAI | Fim da Fase 0 | SINTEGRA com captcha e ritmo baixo × deixar a UF fora do diferencial no lançamento |
 | Máquina de produção | Fim da Fase 0 | KVM 2 com importação enxuta × KVM 4 (subir de plano no painel; confirmar com o suporte) |
 | Orçamento por fonte | Fim da Fase 0 | Parte reservada ao tempo real × parte da coleta interna |
 | Débito de `ufs=TODAS` | Fim da Fase 0 | Por UF consultada na fonte × por chamada |
