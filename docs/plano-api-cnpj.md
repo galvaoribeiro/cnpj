@@ -148,6 +148,7 @@ Observações:
 - **Levantamento em lote por UF:** algumas UFs publicam o cadastro de contribuintes como dados abertos. Para as outras, pedir via LAI, já que IE e situação cadastral são públicas. Uma resposta positiva pode valer mais que meses de coleta.
   - Ordem: primeiro PA, RO, RR, AP e TO (Norte sem web service); depois RJ e as demais UFs sem web service (AL, CE, DF, MA, PI, SE); por último as UFs com web service.
   - Enviar os pedidos no início da Fase 0: a LAI dá ao órgão 20 dias para responder, prorrogáveis por mais 10.
+  - Modelos dos pedidos e lista de destinatários: `docs/lai/` (inclui um pedido à SEFAZ-RS sobre o CCC, que pode cobrir as 27 UFs de uma vez).
 - **Ajustes ao reaproveitar o Pesquisa GTIN:**
   - A tecnologia serve: FastAPI, SQLAlchemy, Postgres, Redis e Stripe.
   - **Cota:** no GTIN é um contador único por organização e mês que conta qualquer resposta 2xx como sucesso (`app/core/usage.py`, tabela `organization_usage_monthly`). No CNPJ: dois contadores (`cache` e `tempo_real`), com débito pela regra do item 3, não pelo código HTTP.
