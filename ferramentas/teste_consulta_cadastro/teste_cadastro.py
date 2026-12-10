@@ -5,6 +5,9 @@ Rodada 1: cada UF é consultada no endereço que o mapa do plano indica para ela
 Rodada 2: as UFs que não usam a SVRS são consultadas também no endereço da SVRS,
 para ver se ela responde por outras UFs (por exemplo, a partir do CCC).
 
+Mesmo sem habilitação, a recusa diz muito: 410 = a SVRS não atende aquela UF;
+257 = atende a UF, mas o CNPJ do certificado não é emissor de NF-e.
+
 O certificado A1 (.pfx) é lido só na máquina onde o script roda. A chave é
 gravada numa pasta temporária com permissão restrita e apagada ao final.
 
@@ -27,15 +30,16 @@ import xml.etree.ElementTree as ET
 
 SVRS = "https://cad.svrs.rs.gov.br/ws/cadconsultacadastro/cadconsultacadastro4.asmx"
 
-# Endereços de produção levantados por pesquisa (docs/plano-api-cnpj.md, item 2).
-# A confirmar com este teste.
+# Endereços de produção (docs/plano-api-cnpj.md, item 2), conferidos no teste de
+# 10/12/2026. A SVRS respondeu 257 (UF atendida) para as 17 UFs abaixo e 410
+# (UF não atendida) para AM, BA, MA, MG, MS, MT, PE e SP. GO e PR também
+# passaram pela SVRS, mas têm servidor próprio, que respondeu.
+# MA não tem endereço conhecido (410 na SVRS).
 ENDERECOS = {
-    "AC": SVRS,
-    "ES": SVRS,
-    "PB": SVRS,
-    "RN": SVRS,
-    "SC": SVRS,
-    "RS": SVRS,
+    **{uf: SVRS for uf in (
+        "AC", "AL", "AP", "CE", "DF", "ES", "PA", "PB", "PI",
+        "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "TO",
+    )},
     "AM": "https://nfe.sefaz.am.gov.br/services2/services/CadConsultaCadastro4",
     "BA": "https://nfe.sefaz.ba.gov.br/webservices/CadConsultaCadastro4/CadConsultaCadastro4.asmx",
     "GO": "https://nfe.sefaz.go.gov.br/nfe/services/CadConsultaCadastro4",
@@ -71,12 +75,17 @@ def mensagem(uf, cnpj):
     )
 
 
-def envelope(msg, soap):
+def envelope(msg, soap, embrulhar=False):
+    """Monta o envelope SOAP. embrulhar=True põe nfeDadosMsg dentro de
+    <consultaCadastro>, como alguns servidores Java (ex.: MT) parecem exigir."""
+    dados = f'<nfeDadosMsg xmlns="{NS_WSDL}">{msg}</nfeDadosMsg>'
+    if embrulhar:
+        dados = f'<consultaCadastro xmlns="{NS_WSDL}">{dados}</consultaCadastro>'
     if soap == "1.2":
         corpo = (
             '<?xml version="1.0" encoding="utf-8"?>'
             '<soap12:Envelope xmlns:soap12="http://www.w3.org/2003/05/soap-envelope">'
-            f'<soap12:Body><nfeDadosMsg xmlns="{NS_WSDL}">{msg}</nfeDadosMsg></soap12:Body>'
+            f"<soap12:Body>{dados}</soap12:Body>"
             "</soap12:Envelope>"
         )
         cabecalhos = {"Content-Type": f'application/soap+xml; charset=utf-8; action="{ACAO}"'}
@@ -84,7 +93,7 @@ def envelope(msg, soap):
         corpo = (
             '<?xml version="1.0" encoding="utf-8"?>'
             '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">'
-            f'<soap:Body><nfeDadosMsg xmlns="{NS_WSDL}">{msg}</nfeDadosMsg></soap:Body>'
+            f"<soap:Body>{dados}</soap:Body>"
             "</soap:Envelope>"
         )
         cabecalhos = {"Content-Type": "text/xml; charset=utf-8", "SOAPAction": f'"{ACAO}"'}
@@ -125,6 +134,12 @@ def interpretar(res, http, erro):
         return "responde"
     if c == "656":
         return "consumo indevido (parar)"
+    if c == "257":
+        return "solicitante não habilitado"
+    if c == "410":
+        return "UF não atendida neste endereço"
+    if c == "215":
+        return "falha de schema"
     if c:
         motivo = res["xMotivo"].lower()
         if "nao cadastrado" in motivo or "não cadastrado" in motivo or c == "259":
@@ -205,10 +220,10 @@ def montar_cadeia(caminho, pasta):
 
 # ---------------------------------------------------------------- consulta
 
-def enviar(sessao, url, uf, cnpj, soap, timeout):
+def enviar(sessao, url, uf, cnpj, soap, timeout, embrulhar=False):
     import requests
 
-    corpo, cabecalhos = envelope(mensagem(uf, cnpj), soap)
+    corpo, cabecalhos = envelope(mensagem(uf, cnpj), soap, embrulhar)
     inicio = time.monotonic()
     try:
         r = sessao.post(url, data=corpo.encode("utf-8"), headers=cabecalhos, timeout=timeout)
@@ -221,16 +236,30 @@ def enviar(sessao, url, uf, cnpj, soap, timeout):
 
 
 def consultar(sessao, url, uf, cnpj, args):
-    """Envia em SOAP 1.2; no modo auto, tenta SOAP 1.1 se a 1.2 não trouxer cStat."""
+    """Envia em SOAP 1.2; no modo auto, tenta SOAP 1.1 se a 1.2 não trouxer cStat.
+    Se vier falha de schema (215), repete com o envelope embrulhado em <consultaCadastro>."""
     versoes = ["1.2", "1.1"] if args.soap == "auto" else [args.soap]
-    for i, soap in enumerate(versoes):
-        if i > 0:
-            time.sleep(args.intervalo)
-        resp = enviar(sessao, url, uf, cnpj, soap, args.timeout)
-        res = analisar(resp["texto"]) if resp["texto"] else analisar("")
-        if res["cStat"] or resp["erro"]:
-            break
-    return soap, resp, res
+    primeira = True
+
+    def tentar(embrulhar):
+        nonlocal primeira
+        for soap in versoes:
+            if not primeira:
+                time.sleep(args.intervalo)
+            primeira = False
+            resp = enviar(sessao, url, uf, cnpj, soap, args.timeout, embrulhar)
+            res = analisar(resp["texto"]) if resp["texto"] else analisar("")
+            rotulo = soap + ("+consultaCadastro" if embrulhar else "")
+            if res["cStat"] or resp["erro"]:
+                break
+        return rotulo, resp, res
+
+    rotulo, resp, res = tentar(False)
+    if res["cStat"] == "215":
+        r2 = tentar(True)
+        if r2[2]["cStat"] and r2[2]["cStat"] != "215":
+            return r2
+    return rotulo, resp, res
 
 
 def ler_cnpjs(caminho):
@@ -332,10 +361,12 @@ def main():
                 if resp["texto"]:
                     (pasta_saida / f"respostas_{carimbo}" / f"rodada{rodada}_{uf}.xml").write_text(
                         resp["texto"], encoding="utf-8")
-                inscr = res["inscricoes"]
+                # algumas UFs (ex.: GO) repetem a mesma IE várias vezes
+                inscr = list({(i.get("IE", ""), i.get("cSit", "")): i
+                              for i in res["inscricoes"]}.values())
                 linha.update(
                     soap=soap, http=resp["http"], tempo_ms=resp["ms"], cStat=res["cStat"],
-                    xMotivo=res["xMotivo"] or res["falha_soap"], ocorrencias=len(inscr),
+                    xMotivo=res["xMotivo"] or res["falha_soap"], ocorrencias=len(res["inscricoes"]),
                     inscricoes=",".join(i.get("IE", "") for i in inscr),
                     situacao=",".join(i.get("cSit", "") for i in inscr),
                     interpretacao=interpretar(res, resp["http"], resp["erro"]),

@@ -77,10 +77,15 @@ O script grava `resultados/resultado_<data>.csv` e as respostas brutas em `resul
 |---|---|
 | responde | `cStat` 111 ou 112: o serviço cobre a UF |
 | não encontrou o CNPJ | O serviço respondeu, mas sem cadastro para esse CNPJ. Se a empresa tem IE na UF, o serviço não cobre a UF |
-| recusou | Outro `cStat` de rejeição; ver `xMotivo` (por exemplo, UF não atendida) |
+| solicitante não habilitado | `cStat` 257: o endereço atende a UF, mas o CNPJ do certificado não é emissor de NF-e |
+| UF não atendida neste endereço | `cStat` 410: aquele endereço não responde pela UF |
+| falha de schema | `cStat` 215: o servidor não aceitou o formato da mensagem. O script tenta de novo com o envelope embrulhado em `<consultaCadastro>` (coluna `soap` termina em `+consultaCadastro`) |
+| recusou | Outro `cStat` de rejeição; ver `xMotivo` |
 | erro SOAP / sem resposta válida | O endereço não aceitou a mensagem |
 | falha de conexão | Endereço fora do ar, inexistente ou erro de TLS |
 | consumo indevido (parar) | `cStat` 656: o script para sozinho. Espere pelo menos uma hora |
+
+Se uma UF repetir a mesma IE várias vezes na resposta (o GO faz isso), a coluna `inscricoes` mostra cada IE uma vez só; `ocorrencias` mostra quantas vieram.
 
 Os códigos devem ser conferidos no Manual de Orientação do Contribuinte da NF-e.
 

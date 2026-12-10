@@ -4,11 +4,11 @@ O pedido é dirigido à secretaria responsável pelo ICMS, pelo canal de acesso 
 
 ## Ordem de envio
 1. SEFAZ-RS (CCC e SVRS): `pedido-ccc-sefaz-rs.md`.
-2. Região Norte sem web service de Consulta Cadastro: PA, RO, RR, AP, TO.
-3. Demais UFs sem web service: RJ, AL, CE, DF, MA, PI, SE.
-4. UFs com web service: AC, AM, BA, ES, GO, MG, MS, MT, PB, PE, PR, RN, SC, SP.
+2. MA (único estado sem web service de Consulta Cadastro conhecido) e Região Norte: PA, RO, RR, AP, TO, AC.
+3. Demais UFs que exigem habilitação como emissor de NF-e no web service: RJ, AL, CE, DF, PI, SE, BA, ES, MG, MS, MT, PB, PE, RN, SC, SP.
+4. AM, GO e PR, que responderam ao web service mesmo sem habilitação.
 
-Os grupos 1 a 3 são os importantes. O grupo 4 é opcional: o web service já cobre essas UFs, mas um arquivo em lote adiantaria a coleta.
+Atualizado após o teste de 10/12/2026: quase todas as UFs têm web service (pela SVRS ou servidor próprio), mas a maioria só responde a empresas emissoras de NF-e. O lote via LAI não depende dessa habilitação. Os grupos 1 e 2 são os importantes; o 3 vale enquanto a habilitação não sai; o 4 é opcional.
 
 ## Canais
 Pesquisa feita em dezembro de 2026, só por busca na web (os sites dos governos não abriam a partir do ambiente usado). Situação:

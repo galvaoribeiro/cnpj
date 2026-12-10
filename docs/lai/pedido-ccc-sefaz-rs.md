@@ -17,7 +17,8 @@ Com fundamento na Lei nº 12.527/2011 (Lei de Acesso à Informação), solicito:
 3. Informar se existe serviço automatizado (por exemplo, web service com certificado digital) para consulta ao CCC por empresas, e em quais condições.
 4. Informar as regras atuais de acesso à consulta pública do CCC no portal da SVRS: se é possível acessar com certificado digital de pessoa jurídica, além do login gov.br, e se há limite de consultas.
 5. Informar para quais UFs o web service `CadConsultaCadastro4` hospedado na SVRS (`cad.svrs.rs.gov.br`) responde consultas de cadastro, e se responde por UFs que não delegaram esse serviço à SVRS.
-6. Caso parte do pedido não possa ser atendida, peço a entrega da parte disponível, com o fundamento legal da restrição do restante (art. 7º, § 2º).
+6. Informar quais requisitos o solicitante precisa cumprir para usar esse web service (a rejeição 257, "Solicitante não habilitado para emissão da NF-e", indica que é preciso ser emissor de NF-e), se o credenciamento como emissor em qualquer UF é suficiente e qual a norma que fixa esse requisito.
+7. Caso parte do pedido não possa ser atendida, peço a entrega da parte disponível, com o fundamento legal da restrição do restante (art. 7º, § 2º).
 
 Agradeço desde já.
 
