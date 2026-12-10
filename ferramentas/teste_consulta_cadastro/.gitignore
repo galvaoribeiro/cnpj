@@ -6,3 +6,4 @@
 # Dados do teste
 cnpjs_teste.csv
 resultados/
+__pycache__/
