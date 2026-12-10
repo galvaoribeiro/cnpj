@@ -59,6 +59,46 @@ Teste com o script `ferramentas/teste_consulta_cadastro`: uma consulta por UF no
 | Servidor próprio que exige habilitação (6) | BA, MG, MS, MT, PE, SP | 257 no servidor próprio; 410 na SVRS (GO e PR, ao contrário, também passaram pela SVRS) |
 | Sem endereço conhecido (1) | MA | 410 na SVRS; usa a SVAN, que não parece ter o serviço de cadastro |
 
+Resultado UF por UF:
+
+| UF | Servidor do estado (rodada 1) | SVRS | Caminho |
+|---|---|---|---|
+| AC | — | 257 | SVRS |
+| AL | — | 257 | SVRS |
+| AM | **112, devolveu IE** | 410 | Servidor próprio (já funciona) |
+| AP | — | 257 | SVRS |
+| BA | 257 | 410 | Servidor próprio |
+| CE | — | 257 | SVRS |
+| DF | — | 257 | SVRS |
+| ES | — | 257 | SVRS |
+| GO | **112, devolveu IE** | 257 | Servidor próprio (já funciona); SVRS de reserva |
+| MA | — | 410 | Sem web service |
+| MG | 257 | 410 | Servidor próprio |
+| MS | 257 | 410 | Servidor próprio |
+| MT | 257 | 410 | Servidor próprio (com envelope especial) |
+| PA | — | 257 | SVRS |
+| PB | — | 257 | SVRS |
+| PE | 257 | 410 | Servidor próprio |
+| PI | — | 257 | SVRS |
+| PR | **111, devolveu IE** | 257 | Servidor próprio (já funciona); SVRS de reserva |
+| RJ | — | 257 | SVRS |
+| RN | — | 257 | SVRS |
+| RO | — | 257 | SVRS |
+| RR | — | 257 | SVRS |
+| RS | — | 257 | SVRS |
+| SC | — | 257 | SVRS |
+| SE | — | 257 | SVRS |
+| SP | 257 | 410 | Servidor próprio |
+| TO | — | 257 | SVRS |
+
+Legenda:
+- **111/112:** respondeu com a IE.
+- **257:** o endereço atende a UF, mas exige que a empresa do certificado seja emissora de NF-e.
+- **410:** esse endereço não atende a UF.
+- **—:** a UF não tem servidor próprio; o teste foi direto na SVRS.
+
+Resumo: já funcionam com certificado de não emissor (3): AM, GO, PR. Funcionam com certificado de emissor de NF-e (23): as 17 da SVRS, mais BA, MG, MS, MT, PE e SP pelos servidores próprios. Sem web service (1): MA.
+
 Endereços:
 - SVRS: `https://cad.svrs.rs.gov.br/ws/cadconsultacadastro/cadconsultacadastro4.asmx`
 - AM: `https://nfe.sefaz.am.gov.br/services2/services/CadConsultaCadastro4`
