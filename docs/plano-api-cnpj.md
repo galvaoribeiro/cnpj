@@ -4,7 +4,7 @@
 > - A SVRS atende 17 UFs no cadastro (AC, AL, AP, CE, DF, ES, PA, PB, PI, RJ, RN, RO, RR, RS, SC, SE, TO), e não 5. Toda a Região Norte tem web service.
 > - Servidor próprio: AM, BA, GO, MG, MS, MT, PE, PR, SP. Só o MA ficou sem endereço conhecido.
 > - **Requisito novo:** a maioria dos servidores recusa quem não é emissor de NF-e (rejeição 257). AM, GO e PR responderam mesmo assim.
-> - O MT recusou a mensagem por falha de schema (215); o script de teste passou a tentar uma variante do envelope.
+> - O MT recusou a mensagem padrão por falha de schema (215) e aceitou o envelope com `nfeDadosMsg` dentro de `<consultaCadastro>` (2º teste, mesmo dia); daí em diante, 257 como os demais.
 >
 > Versão 4: mapa do web service por UF (por pesquisa), regra de roteamento pela UF do contribuinte, estratégia para UFs sem web service, LAI no início da Fase 0.
 >
@@ -56,8 +56,7 @@ Teste com o script `ferramentas/teste_consulta_cadastro`: uma consulta por UF no
 |---|---|---|
 | Web service pela SVRS (17) | AC, AL, AP, CE, DF, ES, PA, PB, PI, RJ, RN, RO, RR, RS, SC, SE, TO | 257 em todas: a SVRS atende a UF; falta habilitação |
 | Servidor próprio que respondeu sem habilitação (3) | AM, GO, PR | 111/112 com IE e situação |
-| Servidor próprio que exige habilitação (5) | BA, MG, MS, PE, SP | 257 no servidor próprio; 410 na SVRS (exceto GO e PR, que também passaram pela SVRS) |
-| Servidor próprio com erro de mensagem (1) | MT | 215 (falha de schema); 410 na SVRS |
+| Servidor próprio que exige habilitação (6) | BA, MG, MS, MT, PE, SP | 257 no servidor próprio; 410 na SVRS (GO e PR, ao contrário, também passaram pela SVRS) |
 | Sem endereço conhecido (1) | MA | 410 na SVRS; usa a SVAN, que não parece ter o serviço de cadastro |
 
 Endereços:
@@ -73,6 +72,8 @@ Endereços:
 - SP: `https://nfe.fazenda.sp.gov.br/ws/cadconsultacadastro4.asmx`
 
 Observações do teste:
+- **MT:** exige o envelope com `nfeDadosMsg` dentro de `<consultaCadastro xmlns=".../wsdl/CadConsultaCadastro4">`. A mensagem padrão dá 215 (falha de schema).
+- Os resultados se repetiram num segundo teste no mesmo dia.
 - Todos os servidores usam certificado da ICP-Brasil: o cliente precisa da cadeia de ACs da ICP-Brasil, que não vem na cadeia padrão.
 - A SVRS respondeu em 0,3 a 0,5 s; os servidores próprios, em 1,2 a 2,5 s.
 - O GO devolveu a mesma IE 24 vezes numa só resposta; o coletor precisa remover repetições.
@@ -199,7 +200,7 @@ Observações do teste:
   - ~~fechar o mapa do item 2~~ feito em 10/12/2026 (ver item 2);
   - **resolver a habilitação:** descobrir se a RM (ou a empresa dona do certificado) pode se inscrever no ICMS e se credenciar como emissora de NF-e, e se o credenciamento numa UF basta para as demais;
   - repetir o teste com um certificado de emissor de NF-e (com autorização formal da empresa dona do certificado) para confirmar que os servidores com 257 passam a responder;
-  - corrigir a mensagem do MT (rejeição 215).
+  - ~~corrigir a mensagem do MT~~ resolvido: o MT exige o envelope com `<consultaCadastro>`.
 - **Enviar os pedidos via LAI** (ordem do item 4) logo no início, por causa do prazo de resposta.
 - Subir na KVM 2 um Postgres com uma amostra da base da Receita e a API com os coletores do web service, do SINTEGRA (MA primeiro e, se a habilitação demorar, as UFs que exigem), do Simples e da SUFRAMA.
 - Carregar uma UF inteira para medir o tamanho real do banco e o pico de disco da importação, e extrapolar para a base completa.

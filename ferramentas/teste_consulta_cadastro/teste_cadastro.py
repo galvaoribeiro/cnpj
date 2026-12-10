@@ -51,6 +51,9 @@ ENDERECOS = {
     "SP": "https://nfe.fazenda.sp.gov.br/ws/cadconsultacadastro4.asmx",
 }
 
+# UFs cujo servidor só aceita nfeDadosMsg dentro de <consultaCadastro> (teste de 10/12/2026).
+EMBRULHAR = {"MT"}
+
 UFS = [
     "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA",
     "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
@@ -237,7 +240,8 @@ def enviar(sessao, url, uf, cnpj, soap, timeout, embrulhar=False):
 
 def consultar(sessao, url, uf, cnpj, args):
     """Envia em SOAP 1.2; no modo auto, tenta SOAP 1.1 se a 1.2 não trouxer cStat.
-    Se vier falha de schema (215), repete com o envelope embrulhado em <consultaCadastro>."""
+    UFs em EMBRULHAR já vão com <consultaCadastro>; se vier falha de schema (215),
+    repete com a outra forma de envelope."""
     versoes = ["1.2", "1.1"] if args.soap == "auto" else [args.soap]
     primeira = True
 
@@ -254,9 +258,10 @@ def consultar(sessao, url, uf, cnpj, args):
                 break
         return rotulo, resp, res
 
-    rotulo, resp, res = tentar(False)
+    embrulhar = uf in EMBRULHAR and url != SVRS
+    rotulo, resp, res = tentar(embrulhar)
     if res["cStat"] == "215":
-        r2 = tentar(True)
+        r2 = tentar(not embrulhar)
         if r2[2]["cStat"] and r2[2]["cStat"] != "215":
             return r2
     return rotulo, resp, res
