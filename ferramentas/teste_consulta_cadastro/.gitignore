@@ -1,0 +1,8 @@
+# Nunca versionar o certificado nem arquivos derivados dele
+*.pfx
+*.p12
+*.pem
+*.key
+# Dados do teste
+cnpjs_teste.csv
+resultados/
